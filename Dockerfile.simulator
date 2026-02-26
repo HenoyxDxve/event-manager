@@ -1,0 +1,11 @@
+# Dockerfile.simulator  (Simulateur)
+FROM python:3.12-slim
+
+WORKDIR /app
+
+RUN pip install --no-cache-dir httpx==0.27.0
+
+COPY simulator/simulate.py .
+
+# Lance 20 événements en boucle continue
+CMD ["python", "simulate.py", "--count", "20", "--loop"]

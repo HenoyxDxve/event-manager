@@ -1,0 +1,60 @@
+# docker-compose.yml
+version: "3.9"
+
+services:
+
+  # ── 1. Event Manager ────────────────────────────────────────────────────────
+  event-manager:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: event-manager
+    ports:
+      - "8000:8000"          # accessible sur localhost:8000
+    environment:
+      DATABASE_URL:             /data/events.db
+      ENABLE_WORKER:            "true"
+      MAX_RETRIES:              "3"
+      WORKER_INTERVAL_SECONDS:  "5"
+    volumes:
+      - event_data:/data       # persistance de la DB SQLite
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── 2. Notification Service ──────────────────────────────────────────────────
+  notification-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.notification
+    container_name: notification-service
+    environment:
+      EVENT_MANAGER_URL:      http://event-manager:8000
+      POLL_INTERVAL_SECONDS:  "5"
+      NOTIFICATION_LOG:       /data/notifications.log
+    volumes:
+      - notification_logs:/data
+    depends_on:
+      event-manager:
+        condition: service_healthy   # attend que event-manager soit prêt
+
+  # ── 3. Simulateur ────────────────────────────────────────────────────────────
+  simulator:
+    build:
+      context: .
+      dockerfile: Dockerfile.simulator
+    container_name: simulator
+    environment:
+      EVENT_MANAGER_URL:  http://event-manager:8000
+      SIMULATOR_INTERVAL: "2"
+    depends_on:
+      event-manager:
+        condition: service_healthy
+
+# Volumes nommés (données persistées entre les redémarrages)
+volumes:
+  event_data:
+  notification_logs:
